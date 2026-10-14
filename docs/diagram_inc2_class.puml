@@ -1,0 +1,60 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+package "model.vector" {
+    interface Shape {
+        + draw(gc: GraphicsContext): void
+        + getXPoints(): double[]
+        + getYPoints(): double[]
+        + getVertexCount(): int
+        + contains(x: double, y: double): boolean
+    }
+
+    class Polygon {
+        - xPoints: double[]
+        - yPoints: double[]
+        - vertexCount: int
+        + draw(gc: GraphicsContext): void
+        + contains(x: double, y: double): boolean
+    }
+
+    Shape <|.. Polygon
+}
+
+package "decorator" {
+    abstract class ShapeDecorator {
+        # decoratedShape: Shape
+        + draw(gc: GraphicsContext): void
+    }
+
+    class FillDecorator {
+        - fillColor: Color
+        + draw(gc: GraphicsContext): void
+    }
+
+    class BorderDecorator {
+        - borderColor: Color
+        - borderWidth: double
+        + draw(gc: GraphicsContext): void
+    }
+
+    class ShadowDecorator {
+        - offsetX: double
+        - offsetY: double
+        - shadowColor: Color
+        + draw(gc: GraphicsContext): void
+    }
+
+    class TransparencyDecorator {
+        - opacity: double
+        + draw(gc: GraphicsContext): void
+    }
+
+    Shape <|.. ShapeDecorator
+    ShapeDecorator o--> Shape : decoratedShape
+    ShapeDecorator <|-- FillDecorator
+    ShapeDecorator <|-- BorderDecorator
+    ShapeDecorator <|-- ShadowDecorator
+    ShapeDecorator <|-- TransparencyDecorator
+}
+@enduml
