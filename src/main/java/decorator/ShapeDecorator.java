@@ -5,8 +5,6 @@ import model.vector.Polygon;
 import model.vector.Shape;
 
 public abstract class ShapeDecorator implements Shape {
-    private static final long serialVersionUID = 1L;
-
     protected final Shape decoratedShape;
 
     public ShapeDecorator(Shape decoratedShape) {
@@ -17,9 +15,7 @@ public abstract class ShapeDecorator implements Shape {
     }
 
     @Override
-    public void draw(GraphicsContext gc) {
-        decoratedShape.draw(gc);
-    }
+    public void draw(GraphicsContext gc) { decoratedShape.draw(gc); }
 
     @Override
     public double[] getXPoints() { return decoratedShape.getXPoints(); }

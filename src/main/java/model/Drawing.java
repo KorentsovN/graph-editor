@@ -3,17 +3,14 @@ package model;
 import javafx.scene.canvas.GraphicsContext;
 import model.vector.Shape;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class Drawing implements Serializable {
-    private static final long serialVersionUID = 1L;
-
+public class Drawing {
     private final List<Pixel> pixels = new ArrayList<>();
     private final List<Shape> shapes = new ArrayList<>();
-    private transient Object selectedObject = null;
+    private Object selectedObject = null;
 
     public void addObject(Object obj) {
         if (obj instanceof Pixel pixel) {
@@ -48,14 +45,12 @@ public class Drawing implements Serializable {
     }
 
     public Object selectObjectAt(double x, double y) {
-        // Сначала проверяем векторные фигуры сверху вниз
         for (int i = shapes.size() - 1; i >= 0; i--) {
             if (shapes.get(i).contains(x, y)) {
                 selectedObject = shapes.get(i);
                 return selectedObject;
             }
         }
-        // Затем растровые элементы сверху вниз
         for (int i = pixels.size() - 1; i >= 0; i--) {
             if (pixels.get(i).contains(x, y)) {
                 selectedObject = pixels.get(i);

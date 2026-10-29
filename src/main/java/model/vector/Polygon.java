@@ -5,8 +5,6 @@ import javafx.scene.paint.Color;
 import java.util.Arrays;
 
 public class Polygon implements Shape {
-    private static final long serialVersionUID = 1L;
-
     private final double[] xPoints;
     private final double[] yPoints;
     private final int vertexCount;
@@ -29,19 +27,13 @@ public class Polygon implements Shape {
     }
 
     @Override
-    public double[] getXPoints() {
-        return Arrays.copyOf(xPoints, vertexCount);
-    }
+    public double[] getXPoints() { return Arrays.copyOf(xPoints, vertexCount); }
 
     @Override
-    public double[] getYPoints() {
-        return Arrays.copyOf(yPoints, vertexCount);
-    }
+    public double[] getYPoints() { return Arrays.copyOf(yPoints, vertexCount); }
 
     @Override
-    public int getVertexCount() {
-        return vertexCount;
-    }
+    public int getVertexCount() { return vertexCount; }
 
     @Override
     public boolean contains(double x, double y) {

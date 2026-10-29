@@ -1,18 +1,10 @@
 package model;
 
 import javafx.scene.paint.Color;
-import storage.ColorSerializer;
 
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
-import java.io.Serializable;
-
-public class Settings implements Serializable {
-    private static final long serialVersionUID = 1L;
-
-    private transient Color backgroundColor = Color.WHITE;
-    private transient Color borderColor = Color.BLACK;
+public class Settings {
+    private Color backgroundColor = Color.WHITE;
+    private Color borderColor = Color.BLACK;
     private double borderWidth = 2.0;
     private double defaultBrushSize = 10.0;
 
@@ -38,17 +30,5 @@ public class Settings implements Serializable {
     public void setDefaultBrushSize(double defaultBrushSize) {
         if (defaultBrushSize <= 0) throw new IllegalArgumentException("Размер кисти должен быть положительным");
         this.defaultBrushSize = defaultBrushSize;
-    }
-
-    private void writeObject(ObjectOutputStream out) throws IOException {
-        out.defaultWriteObject();
-        ColorSerializer.writeColor(out, backgroundColor);
-        ColorSerializer.writeColor(out, borderColor);
-    }
-
-    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
-        in.defaultReadObject();
-        this.backgroundColor = ColorSerializer.readColor(in);
-        this.borderColor = ColorSerializer.readColor(in);
     }
 }

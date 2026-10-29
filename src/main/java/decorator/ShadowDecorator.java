@@ -3,17 +3,11 @@ package decorator;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import model.vector.Shape;
-import storage.ColorSerializer;
-
-import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 
 public class ShadowDecorator extends ShapeDecorator {
-    private static final long serialVersionUID = 1L;
     private final double offsetX;
     private final double offsetY;
-    private transient Color shadowColor;
+    private final Color shadowColor;
 
     public ShadowDecorator(Shape decoratedShape, double offsetX, double offsetY, Color shadowColor) {
         super(decoratedShape);
@@ -46,14 +40,4 @@ public class ShadowDecorator extends ShapeDecorator {
     public double getOffsetX() { return offsetX; }
     public double getOffsetY() { return offsetY; }
     public Color getShadowColor() { return shadowColor; }
-
-    private void writeObject(ObjectOutputStream out) throws IOException {
-        out.defaultWriteObject();
-        ColorSerializer.writeColor(out, shadowColor);
-    }
-
-    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
-        in.defaultReadObject();
-        this.shadowColor = ColorSerializer.readColor(in);
-    }
 }

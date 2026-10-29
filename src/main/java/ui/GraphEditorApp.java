@@ -419,22 +419,22 @@ public class GraphEditorApp extends Application {
 
     private void saveDrawingDialog(Stage stage) {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Сохранить рисунок");
-        FileChooser.ExtensionFilter serFilter = new FileChooser.ExtensionFilter(
-                Format.STANDARD_BINARY.getDescription(), "*" + Format.STANDARD_BINARY.getExtension());
-        FileChooser.ExtensionFilter gzdFilter = new FileChooser.ExtensionFilter(
-                Format.COMPRESSED_GZIP.getDescription(), "*" + Format.COMPRESSED_GZIP.getExtension());
-        chooser.getExtensionFilters().addAll(serFilter, gzdFilter);
-        chooser.setSelectedExtensionFilter(serFilter);
+        chooser.setTitle("Сохранить / Экспортировать рисунок");
+        FileChooser.ExtensionFilter jsonFilter = new FileChooser.ExtensionFilter(
+                Format.JSON.getDescription(), "*" + Format.JSON.getExtension());
+        FileChooser.ExtensionFilter svgFilter = new FileChooser.ExtensionFilter(
+                Format.SVG.getDescription(), "*" + Format.SVG.getExtension());
+        chooser.getExtensionFilters().addAll(jsonFilter, svgFilter);
+        chooser.setSelectedExtensionFilter(jsonFilter);
 
         File file = chooser.showSaveDialog(stage);
         if (file != null) {
-            Format chosenFormat = (chooser.getSelectedExtensionFilter() == gzdFilter)
-                    ? Format.COMPRESSED_GZIP
-                    : Format.STANDARD_BINARY;
+            Format chosenFormat = (chooser.getSelectedExtensionFilter() == svgFilter)
+                    ? Format.SVG
+                    : Format.JSON;
             try {
                 storage.save(drawing, file, chosenFormat);
-                statusLabel.setText("Рисунок успешно сохранен: " + file.getName());
+                statusLabel.setText("Рисунок успешно сохранен (" + chosenFormat.name() + "): " + file.getName());
             } catch (IOException ex) {
                 showErrorAlert("Ошибка сохранения", "Не удалось сохранить файл:\n" + ex.getMessage());
             }
@@ -445,7 +445,7 @@ public class GraphEditorApp extends Application {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Открыть рисунок");
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Файлы рисунков (*.ser, *.gzd)", "*.ser", "*.gzd", "*.*")
+                new FileChooser.ExtensionFilter("Файлы рисунков (*.json, *.svg)", "*.json", "*.svg", "*.*")
         );
 
         File file = chooser.showOpenDialog(stage);
@@ -457,7 +457,6 @@ public class GraphEditorApp extends Application {
                 redrawCanvas();
                 statusLabel.setText("Рисунок загружен: " + file.getName() + " (объектов: " + drawing.getTotalObjectCount() + ")");
             } catch (IOException ex) {
-                // FR-3.13: Обработка некорректного файла без падения программы
                 showErrorAlert("Ошибка открытия файла",
                         "Невозможно открыть выбранный файл (возможно, он поврежден или имеет неверный формат).\nДетали: " + ex.getMessage());
                 statusLabel.setText("Ошибка чтения файла. Программа продолжает работу.");

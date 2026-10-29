@@ -10,7 +10,6 @@ package "model" {
         + removeObject(obj: Object): boolean
         + selectObjectAt(x: double, y: double): Object
         + draw(gc: GraphicsContext): void
-        + clear(): void
     }
 
     class Settings {
@@ -21,41 +20,54 @@ package "model" {
     }
 }
 
-package "command" {
-    interface Command {
-        + execute(): void
-        + undo(): void
+package "storage (Builder Pattern)" {
+    interface ExportBuilder {
+        + startDocument(width: int, height: int): void
+        + buildPoint(x: double, y: double, color: Color, size: double): void
+        + buildCircle(x: double, y: double, color: Color, radius: double): void
+        + buildSquare(x: double, y: double, color: Color, size: double): void
+        + buildPolygon(...): void
+        + endDocument(): void
     }
 
-    class CommandHistory {
-        - undoStack: Deque<Command>
-        - redoStack: Deque<Command>
-        + executeCommand(cmd: Command): void
-        + undo(): boolean
-        + redo(): boolean
+    class SvgExportBuilder {
+        - result: SvgFile
+        + getResult(): SvgFile
     }
 
-    class CreateObjectCommand
-    class DeleteObjectCommand
-    class MoveObjectCommand
-    class ChangePropertyCommand
+    class JsonExportBuilder {
+        - result: JsonFile
+        + getResult(): JsonFile
+    }
 
-    Command <|.. CreateObjectCommand
-    Command <|.. DeleteObjectCommand
-    Command <|.. MoveObjectCommand
-    Command <|.. ChangePropertyCommand
-    CommandHistory o-- Command
-}
+    class SvgFile {
+        - xmlNodes: List<String>
+        + toSvgMarkup(): String
+        + writeToDisk(file: File): void
+    }
 
-package "storage" {
+    class JsonFile {
+        - jsonObjects: List<String>
+        + toJsonContent(): String
+        + saveAsJson(file: File): void
+    }
+
+    class DrawingExporter {
+        + export(drawing: Drawing, builder: ExportBuilder): void
+    }
+
     class DrawingStorage {
+        - exporter: DrawingExporter
         + save(drawing: Drawing, file: File, format: Format): void
         + load(file: File): Drawing
     }
-}
 
-DrawingStorage ..> Drawing : serializes
-CreateObjectCommand --> Drawing
-DeleteObjectCommand --> Drawing
-ChangePropertyCommand --> Drawing
+    ExportBuilder <|.. SvgExportBuilder
+    ExportBuilder <|.. JsonExportBuilder
+    SvgExportBuilder ..> SvgFile : builds
+    JsonExportBuilder ..> JsonFile : builds
+    DrawingExporter --> ExportBuilder : directs step-by-step
+    DrawingExporter ..> Drawing : traverses layers
+    DrawingStorage --> DrawingExporter
+}
 @enduml

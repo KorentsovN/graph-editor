@@ -1,9 +1,8 @@
 package model.vector;
 
 import javafx.scene.canvas.GraphicsContext;
-import java.io.Serializable;
 
-public interface Shape extends Serializable {
+public interface Shape {
     void draw(GraphicsContext gc);
     double[] getXPoints();
     double[] getYPoints();
