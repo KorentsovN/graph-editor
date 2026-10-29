@@ -5,6 +5,8 @@ import javafx.scene.paint.Color;
 import java.util.Arrays;
 
 public class Polygon implements Shape {
+    private static final long serialVersionUID = 1L;
+
     private final double[] xPoints;
     private final double[] yPoints;
     private final int vertexCount;
@@ -51,5 +53,13 @@ public class Polygon implements Shape {
             }
         }
         return result;
+    }
+
+    @Override
+    public void move(double dx, double dy) {
+        for (int i = 0; i < vertexCount; i++) {
+            xPoints[i] += dx;
+            yPoints[i] += dy;
+        }
     }
 }

@@ -1,0 +1,61 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+package "model" {
+    class Drawing {
+        - pixels: List<Pixel>
+        - shapes: List<Shape>
+        - selectedObject: Object
+        + addObject(obj: Object): void
+        + removeObject(obj: Object): boolean
+        + selectObjectAt(x: double, y: double): Object
+        + draw(gc: GraphicsContext): void
+        + clear(): void
+    }
+
+    class Settings {
+        - backgroundColor: Color
+        - borderColor: Color
+        - borderWidth: double
+        - defaultBrushSize: double
+    }
+}
+
+package "command" {
+    interface Command {
+        + execute(): void
+        + undo(): void
+    }
+
+    class CommandHistory {
+        - undoStack: Deque<Command>
+        - redoStack: Deque<Command>
+        + executeCommand(cmd: Command): void
+        + undo(): boolean
+        + redo(): boolean
+    }
+
+    class CreateObjectCommand
+    class DeleteObjectCommand
+    class MoveObjectCommand
+    class ChangePropertyCommand
+
+    Command <|.. CreateObjectCommand
+    Command <|.. DeleteObjectCommand
+    Command <|.. MoveObjectCommand
+    Command <|.. ChangePropertyCommand
+    CommandHistory o-- Command
+}
+
+package "storage" {
+    class DrawingStorage {
+        + save(drawing: Drawing, file: File, format: Format): void
+        + load(file: File): Drawing
+    }
+}
+
+DrawingStorage ..> Drawing : serializes
+CreateObjectCommand --> Drawing
+DeleteObjectCommand --> Drawing
+ChangePropertyCommand --> Drawing
+@enduml
