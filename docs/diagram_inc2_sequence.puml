@@ -1,0 +1,39 @@
+@startuml
+actor Пользователь
+participant "Canvas (UI)" as Canvas
+participant "shadow : ShadowDecorator" as Shadow
+participant "border : BorderDecorator" as Border
+participant "fill : FillDecorator" as Fill
+participant "poly : Polygon" as Polygon
+
+Пользователь -> Canvas : Завершение создания / Перерисовка
+activate Canvas
+
+Canvas -> Shadow : draw(gc)
+activate Shadow
+note right of Shadow : Отрисовка смещенной тени
+
+Shadow -> Border : draw(gc)
+activate Border
+
+Border -> Fill : draw(gc)
+activate Fill
+
+Fill -> Polygon : draw(gc)
+activate Polygon
+Polygon --> Fill : базовый контур отрисован
+deactivate Polygon
+
+note right of Fill : Заливка внутренней области (fillPolygon)
+Fill --> Border
+deactivate Fill
+
+note right of Border : Отрисовка границы (strokePolygon)
+Border --> Shadow
+deactivate Border
+
+Shadow --> Canvas
+deactivate Shadow
+
+deactivate Canvas
+@enduml
