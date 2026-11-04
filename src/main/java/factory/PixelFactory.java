@@ -15,16 +15,14 @@ public class PixelFactory {
 
     public static final double DEFAULT_SIZE = 10.0;
 
-    /**
-     * Создание элемента с явным указанием размера кисти
-     */
+    // Создание элемента с явным указанием размера кисти
     public Pixel createPixel(ToolType tool, double x, double y, Color color, double size) {
         if (tool == null) {
             throw new IllegalArgumentException("Инструмент не может быть null");
         }
         return switch (tool) {
             case POINT -> new Point(x, y, color, size);
-            case CIRCLE -> new Circle(x, y, color, size / 2.0); // radius = size / 2
+            case CIRCLE -> new Circle(x, y, color, size / 2.0);
             case SQUARE -> new Square(x, y, color, size);
         };
     }

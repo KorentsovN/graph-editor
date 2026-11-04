@@ -62,7 +62,6 @@ public class SvgExportBuilder implements ExportBuilder {
 
     @Override
     public void endDocument() {
-        // Завершение сборки SVG
     }
 
     public SvgFile getResult() {

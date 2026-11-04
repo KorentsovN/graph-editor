@@ -10,7 +10,6 @@ public class CommandHistory {
     public void executeCommand(Command command) {
         command.execute();
         undoStack.push(command);
-        // При новом действии история Redo очищается (T3-25)
         redoStack.clear();
     }
 

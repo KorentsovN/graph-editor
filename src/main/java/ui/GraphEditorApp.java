@@ -70,7 +70,7 @@ public class GraphEditorApp extends Application {
         canvas = new Canvas(960, 520);
         gc = canvas.getGraphicsContext2D();
 
-        // --- СТРОКА 1: Файл, История (Undo/Redo), Настройки фона ---
+        // 1: Файл, История (Undo/Redo), Настройки фона
         Button btnNew = new Button("Новый");
         btnNew.setTooltip(new Tooltip("FR-3.8: Создать новый пустой рисунок"));
         btnNew.setOnAction(e -> createNewDrawing());
@@ -109,7 +109,7 @@ public class GraphEditorApp extends Application {
         fileAndHistoryBar.setAlignment(Pos.CENTER_LEFT);
         fileAndHistoryBar.setPadding(new Insets(8, 10, 4, 10));
 
-        // --- СТРОКА 2: Инструменты рисования и управления объектами ---
+        // 2: Инструменты рисования и управления объектами
         ToggleGroup modeGroup = new ToggleGroup();
 
         RadioButton rbPoint = createToolRadio("Точка", modeGroup, EditorMode.RASTER_POINT,
@@ -148,7 +148,7 @@ public class GraphEditorApp extends Application {
         toolBar.setAlignment(Pos.CENTER_LEFT);
         toolBar.setPadding(new Insets(4, 10, 4, 10));
 
-        // --- СТРОКА 3: Параметры кисти и декораторов ---
+        // 3: Параметры кисти и декораторов
         ColorPicker fillPicker = new ColorPicker(primaryColor);
         fillPicker.setTooltip(new Tooltip("Цвет растровой кисти и заливки полигона (FillDecorator)"));
         fillPicker.setOnAction(e -> {
@@ -484,7 +484,7 @@ public class GraphEditorApp extends Application {
 
         drawing.draw(gc);
 
-        // FR-3.4: Визуальное выделение выбранного объекта
+        // Визуальное выделение выбранного объекта
         Object selected = drawing.getSelectedObject();
         if (selected instanceof Shape s) {
             double[] xs = s.getXPoints();

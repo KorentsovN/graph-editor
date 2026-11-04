@@ -61,7 +61,6 @@ public class JsonExportBuilder implements ExportBuilder {
 
     @Override
     public void endDocument() {
-        // Завершение сборки JSON
     }
 
     public JsonFile getResult() {
