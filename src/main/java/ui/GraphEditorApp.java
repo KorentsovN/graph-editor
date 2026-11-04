@@ -419,22 +419,20 @@ public class GraphEditorApp extends Application {
 
     private void saveDrawingDialog(Stage stage) {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Сохранить / Экспортировать рисунок");
-        FileChooser.ExtensionFilter jsonFilter = new FileChooser.ExtensionFilter(
-                Format.JSON.getDescription(), "*" + Format.JSON.getExtension());
-        FileChooser.ExtensionFilter svgFilter = new FileChooser.ExtensionFilter(
-                Format.SVG.getDescription(), "*" + Format.SVG.getExtension());
-        chooser.getExtensionFilters().addAll(jsonFilter, svgFilter);
-        chooser.setSelectedExtensionFilter(jsonFilter);
+        chooser.setTitle("Сохранить рисунок с мета-кодом");
+
+        for (Format fmt : Format.values()) {
+            chooser.getExtensionFilters().add(
+                    new FileChooser.ExtensionFilter(fmt.getDescription(), "*" + fmt.getExtension())
+            );
+        }
+        chooser.setSelectedExtensionFilter(chooser.getExtensionFilters().get(0));
 
         File file = chooser.showSaveDialog(stage);
         if (file != null) {
-            Format chosenFormat = (chooser.getSelectedExtensionFilter() == svgFilter)
-                    ? Format.SVG
-                    : Format.JSON;
             try {
-                storage.save(drawing, file, chosenFormat);
-                statusLabel.setText("Рисунок успешно сохранен (" + chosenFormat.name() + "): " + file.getName());
+                storage.save(drawing, file);
+                statusLabel.setText("Рисунок и мета-код сохранены: " + file.getName());
             } catch (IOException ex) {
                 showErrorAlert("Ошибка сохранения", "Не удалось сохранить файл:\n" + ex.getMessage());
             }
@@ -443,9 +441,11 @@ public class GraphEditorApp extends Application {
 
     private void openDrawingDialog(Stage stage) {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Открыть рисунок");
+        chooser.setTitle("Открыть рисунок по мета-коду");
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Файлы рисунков (*.json, *.svg)", "*.json", "*.svg", "*.*")
+                new FileChooser.ExtensionFilter(
+                        "Все поддерживаемые форматы (*.txt, *.json, *.svg, *.png, *.jpg, *.jar)",
+                        "*.txt", "*.json", "*.svg", "*.png", "*.jpg", "*.jpeg", "*.jar", "*.*")
         );
 
         File file = chooser.showOpenDialog(stage);
@@ -455,10 +455,11 @@ public class GraphEditorApp extends Application {
                 history.clear();
                 updateHistoryButtons();
                 redrawCanvas();
-                statusLabel.setText("Рисунок загружен: " + file.getName() + " (объектов: " + drawing.getTotalObjectCount() + ")");
+                statusLabel.setText("Рисунок восстановлен из мета-кода: " + file.getName()
+                        + " (объектов: " + drawing.getTotalObjectCount() + ")");
             } catch (IOException ex) {
                 showErrorAlert("Ошибка открытия файла",
-                        "Невозможно открыть выбранный файл (возможно, он поврежден или имеет неверный формат).\nДетали: " + ex.getMessage());
+                        "Невозможно прочитать мета-код из файла (возможно, он поврежден).\nДетали: " + ex.getMessage());
                 statusLabel.setText("Ошибка чтения файла. Программа продолжает работу.");
             }
         }
