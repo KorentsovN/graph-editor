@@ -47,7 +47,7 @@ public class DrawingStorage {
         public String getExtension() { return extension; }
     }
 
-    // Паттерн BUILDER (Требования FR-3.9.1, FR-3.10.1, FR-3.10.2)
+    // Паттерн BUILDER
     public interface ExportBuilder {
         void startDocument(int width, int height);
         void buildPoint(double x, double y, Color color, double size);
