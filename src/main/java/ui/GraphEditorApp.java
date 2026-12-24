@@ -1,9 +1,10 @@
 package ui;
 
-import command.*;
-import decorator.*;
+import decorator.BorderDecorator;
+import decorator.FillDecorator;
+import decorator.ShadowDecorator;
+import decorator.TransparencyDecorator;
 import factory.PixelFactory;
-import factory.PixelFactory.ToolType;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -18,44 +19,34 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import memento.MementoHistory;
 import model.Drawing;
-import model.Pixel;
+import model.GraphicElement;
 import model.Settings;
-import model.vector.Polygon;
 import model.vector.Shape;
 import storage.DrawingStorage;
-import storage.DrawingStorage.Format;
+import tool.*;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Locale;
+import java.util.function.UnaryOperator;
 
-public class GraphEditorApp extends Application {
-    public enum EditorMode {
-        RASTER_POINT, RASTER_CIRCLE, RASTER_SQUARE,
-        VECTOR_POLYGON, SELECT_OBJECT
-    }
-
+public class GraphEditorApp extends Application implements ToolContext {
     private Drawing drawing = new Drawing();
     private final Settings settings = new Settings();
-    private final CommandHistory history = new CommandHistory();
+    private final MementoHistory history = new MementoHistory();
     private final PixelFactory pixelFactory = new PixelFactory();
     private final DrawingStorage storage = new DrawingStorage();
 
-    private final List<Double> draftX = new ArrayList<>();
-    private final List<Double> draftY = new ArrayList<>();
-
-    private EditorMode currentMode = EditorMode.RASTER_POINT;
-    private Color primaryColor = Color.RED;
-    private double brushSize = 10.0;
-
-    private boolean useFill = true;
-    private boolean useBorder = true;
-    private boolean useShadow = false;
+    private final PointTool pointTool = new PointTool();
+    private final CircleTool circleTool = new CircleTool();
+    private final SquareTool squareTool = new SquareTool();
+    private final PolygonTool polygonTool = new PolygonTool();
+    private final SelectTool selectTool = new SelectTool();
+    private Tool activeTool = pointTool;
 
     private Canvas canvas;
     private GraphicsContext gc;
@@ -65,155 +56,245 @@ public class GraphEditorApp extends Application {
 
     @Override
     public void start(Stage primaryStage) {
-        primaryStage.setTitle("GraphEditor v1.0 — Полная версия (Инкременты 1, 2, 3)");
+        primaryStage.setTitle("GraphEditor v1.0");
 
         canvas = new Canvas(960, 520);
         gc = canvas.getGraphicsContext2D();
 
-        // 1: Файл, История (Undo/Redo), Настройки фона
+        // Строка 1: Файл, Очистка, История (Memento), Фон
         Button btnNew = new Button("Новый");
-        btnNew.setTooltip(new Tooltip("FR-3.8: Создать новый пустой рисунок"));
+        btnNew.setTooltip(new Tooltip("Создать новый пустой рисунок"));
         btnNew.setOnAction(e -> createNewDrawing());
 
-        Button btnSave = new Button("Сохранить...");
-        btnSave.setTooltip(new Tooltip("FR-3.9, FR-3.10: Сохранить рисунок в выбранном формате (.ser / .gzd)"));
-        btnSave.setOnAction(e -> saveDrawingDialog(primaryStage));
+        Button btnClear = new Button("Очистить");
+        btnClear.setTooltip(new Tooltip("Очистить рабочую область (можно вернуть через Undo)"));
+        btnClear.setOnAction(e -> clearCurrentDrawing());
 
-        Button btnOpen = new Button("Открыть...");
-        btnOpen.setTooltip(new Tooltip("FR-3.11: Открыть ранее сохраненный рисунок из файла"));
+        Button btnOpen = new Button("Открыть (.ser)...");
+        btnOpen.setTooltip(new Tooltip("Открыть сохраненный рисунок из файла .ser"));
         btnOpen.setOnAction(e -> openDrawingDialog(primaryStage));
 
-        btnUndo = new Button("↶ Отменить (Undo)");
-        btnUndo.setTooltip(new Tooltip("FR-3.5: Отменить последнее действие (Ctrl+Z)"));
+        Button btnSave = new Button("Сохранить (.ser)...");
+        btnSave.setTooltip(new Tooltip("Сохранить рисунок для последующего редактирования (.ser)"));
+        btnSave.setOnAction(e -> saveDrawingDialog(primaryStage));
+
+        Button btnExportPng = new Button("Экспорт PNG...");
+        btnExportPng.setTooltip(new Tooltip("Сохранить изображение холста в файл PNG"));
+        btnExportPng.setOnAction(e -> exportPngDialog(primaryStage));
+
+        btnUndo = new Button("↶ Отменить");
+        btnUndo.setTooltip(new Tooltip("Отменить последнее действие (Ctrl+Z)"));
         btnUndo.setOnAction(e -> performUndo());
 
-        btnRedo = new Button("↷ Повторить (Redo)");
-        btnRedo.setTooltip(new Tooltip("FR-3.6: Повторить отмененное действие (Ctrl+Y)"));
+        btnRedo = new Button("↷ Повторить");
+        btnRedo.setTooltip(new Tooltip("Повторить отмененное действие (Ctrl+Y)"));
         btnRedo.setOnAction(e -> performRedo());
 
         ColorPicker bgPicker = new ColorPicker(settings.getBackgroundColor());
-        bgPicker.setTooltip(new Tooltip("FR-3.7: Настройка цвета фона рабочей области"));
+        bgPicker.setTooltip(new Tooltip("Цвет фона холста"));
         bgPicker.setOnAction(e -> {
             settings.setBackgroundColor(bgPicker.getValue());
             redrawCanvas();
-            statusLabel.setText("Настройка фона обновлена.");
+            setStatus("Фон холста обновлен.");
         });
 
-        HBox fileAndHistoryBar = new HBox(10,
-                btnNew, btnOpen, btnSave,
-                new Separator(),
-                btnUndo, btnRedo,
-                new Separator(),
-                new Label("Фон холста (Settings):"), bgPicker
+        HBox fileBar = new HBox(8,
+                btnNew, btnClear, btnOpen, btnSave, btnExportPng,
+                new Separator(), btnUndo, btnRedo,
+                new Separator(), new Label("Фон:"), bgPicker
         );
-        fileAndHistoryBar.setAlignment(Pos.CENTER_LEFT);
-        fileAndHistoryBar.setPadding(new Insets(8, 10, 4, 10));
+        fileBar.setAlignment(Pos.CENTER_LEFT);
+        fileBar.setPadding(new Insets(6, 10, 4, 10));
 
-        // 2: Инструменты рисования и управления объектами
+        // Строка 2: Инструменты
         ToggleGroup modeGroup = new ToggleGroup();
-
-        RadioButton rbPoint = createToolRadio("Точка", modeGroup, EditorMode.RASTER_POINT,
-                "Растровый карандаш: рисование точками");
+        RadioButton rbPoint = createToolRadio(pointTool, modeGroup);
         rbPoint.setSelected(true);
-
-        RadioButton rbCircle = createToolRadio("Круг", modeGroup, EditorMode.RASTER_CIRCLE,
-                "Растровая круглая кисть");
-
-        RadioButton rbSquare = createToolRadio("Квадрат", modeGroup, EditorMode.RASTER_SQUARE,
-                "Растровая квадратная кисть");
-
-        RadioButton rbPolygon = createToolRadio("Полигон", modeGroup, EditorMode.VECTOR_POLYGON,
-                "Векторный полигон: ЛКМ — поставить вершину (мин. 3), ПКМ — замкнуть фигуру");
-
-        RadioButton rbSelect = createToolRadio("Выбор", modeGroup, EditorMode.SELECT_OBJECT,
-                "FR-3.4: Клик по объекту для выбора, изменения свойств, сдвига или удаления");
+        RadioButton rbCircle = createToolRadio(circleTool, modeGroup);
+        RadioButton rbSquare = createToolRadio(squareTool, modeGroup);
+        RadioButton rbPolygon = createToolRadio(polygonTool, modeGroup);
+        RadioButton rbSelect = createToolRadio(selectTool, modeGroup);
 
         Button btnFinishPoly = new Button("Замкнуть полигон");
-        btnFinishPoly.setTooltip(new Tooltip("Завершить построение векторной фигуры"));
-        btnFinishPoly.setOnAction(e -> finishDraftPolygon());
+        btnFinishPoly.setTooltip(new Tooltip("Завершить построение полигона"));
+        btnFinishPoly.setOnAction(e -> {
+            polygonTool.finishPolygon(this);
+            updateHistoryButtons();
+        });
 
-        Button btnMoveSelected = new Button("Сдвинуть (+20, +20)");
-        btnMoveSelected.setTooltip(new Tooltip("Переместить выбранный объект с поддержкой Undo/Redo"));
-        btnMoveSelected.setOnAction(e -> moveSelectedObject(20, 20));
+        Button btnMove = new Button("Сдвинуть (+20, +20)");
+        btnMove.setTooltip(new Tooltip("Сдвинуть выбранный объект"));
+        btnMove.setOnAction(e -> moveSelectedObject(20, 20));
 
-        Button btnDeleteSelected = new Button("Удалить объект");
-        btnDeleteSelected.setTooltip(new Tooltip("FR-3.3: Удалить выбранный объект из рисунка"));
-        btnDeleteSelected.setOnAction(e -> deleteSelectedObject());
+        Button btnDelete = new Button("Удалить");
+        btnDelete.setTooltip(new Tooltip("Удалить выбранный объект (Delete)"));
+        btnDelete.setOnAction(e -> deleteSelectedObject());
 
-        HBox toolBar = new HBox(10,
+        HBox toolBar = new HBox(8,
                 new Label("Инструмент:"), rbPoint, rbCircle, rbSquare,
                 new Separator(), rbPolygon, btnFinishPoly,
-                new Separator(), rbSelect, btnMoveSelected, btnDeleteSelected
+                new Separator(), rbSelect, btnMove, btnDelete
         );
         toolBar.setAlignment(Pos.CENTER_LEFT);
         toolBar.setPadding(new Insets(4, 10, 4, 10));
 
-        // 3: Параметры кисти и декораторов
-        ColorPicker fillPicker = new ColorPicker(primaryColor);
-        fillPicker.setTooltip(new Tooltip("Цвет растровой кисти и заливки полигона (FillDecorator)"));
-        fillPicker.setOnAction(e -> {
-            primaryColor = fillPicker.getValue();
-            applyPropertyChangeToSelected();
-        });
+        // Строка 3: Параметры кисти и примитивов
+        ColorPicker fillPicker = new ColorPicker(settings.getPrimaryColor());
+        fillPicker.setTooltip(new Tooltip("Цвет растровой кисти и заливки"));
+        fillPicker.setOnAction(e -> settings.setPrimaryColor(fillPicker.getValue()));
 
-        Slider sizeSlider = new Slider(1, 50, brushSize);
-        sizeSlider.setPrefWidth(90);
+        Slider sizeSlider = new Slider(1, 50, settings.getDefaultBrushSize());
+        sizeSlider.setPrefWidth(80);
         sizeSlider.setTooltip(new Tooltip("Размер кисти (1-50 px)"));
-        Label sizeLabel = new Label("10 px");
+        Label sizeLabel = new Label(String.format("%.0f px", settings.getDefaultBrushSize()));
         sizeSlider.valueProperty().addListener((obs, oldV, newV) -> {
-            brushSize = newV.doubleValue();
-            settings.setDefaultBrushSize(brushSize);
-            sizeLabel.setText(String.format("%.0f px", brushSize));
+            double val = newV.doubleValue();
+            settings.setDefaultBrushSize(val);
+            sizeLabel.setText(String.format("%.0f px", val));
         });
 
-        CheckBox cbFill = new CheckBox("Заливка");
-        cbFill.setSelected(useFill);
-        cbFill.setTooltip(new Tooltip("Добавить FillDecorator к полигону"));
-        cbFill.setOnAction(e -> {
-            useFill = cbFill.isSelected();
-            applyPropertyChangeToSelected();
+        Slider circleLineSlider = new Slider(0, 10, settings.getCircleLineWidth());
+        circleLineSlider.setPrefWidth(70);
+        circleLineSlider.setTooltip(new Tooltip("Толщина контура круга"));
+        Label circleLineLabel = new Label(String.format(Locale.US, "%.1f", settings.getCircleLineWidth()));
+        circleLineSlider.valueProperty().addListener((obs, oldV, newV) -> {
+            double val = newV.doubleValue();
+            settings.setCircleLineWidth(val);
+            circleLineLabel.setText(String.format(Locale.US, "%.1f", val));
         });
 
-        CheckBox cbBorder = new CheckBox("Контур");
-        cbBorder.setSelected(useBorder);
-        cbBorder.setTooltip(new Tooltip("Добавить BorderDecorator к полигону"));
-        cbBorder.setOnAction(e -> {
-            useBorder = cbBorder.isSelected();
-            applyPropertyChangeToSelected();
+        Slider squareArcSlider = new Slider(0, 25, settings.getSquareArcSize());
+        squareArcSlider.setPrefWidth(70);
+        squareArcSlider.setTooltip(new Tooltip("Скругление углов квадрата"));
+        Label squareArcLabel = new Label(String.format("%.0f", settings.getSquareArcSize()));
+        squareArcSlider.valueProperty().addListener((obs, oldV, newV) -> {
+            double val = newV.doubleValue();
+            settings.setSquareArcSize(val);
+            squareArcLabel.setText(String.format("%.0f", val));
         });
 
-        ColorPicker borderPicker = new ColorPicker(settings.getBorderColor());
-        borderPicker.setTooltip(new Tooltip("Цвет контура (Settings.borderColor)"));
-        borderPicker.setOnAction(e -> {
-            settings.setBorderColor(borderPicker.getValue());
-            applyPropertyChangeToSelected();
+        Slider squareRotSlider = new Slider(0, 360, settings.getSquareRotationAngle());
+        squareRotSlider.setPrefWidth(70);
+        squareRotSlider.setTooltip(new Tooltip("Угол поворота квадрата"));
+        Label squareRotLabel = new Label(String.format("%.0f°", settings.getSquareRotationAngle()));
+        squareRotSlider.valueProperty().addListener((obs, oldV, newV) -> {
+            double val = newV.doubleValue();
+            settings.setSquareRotationAngle(val);
+            squareRotLabel.setText(String.format("%.0f°", val));
         });
 
-        Slider borderSlider = new Slider(1, 15, settings.getBorderWidth());
-        borderSlider.setPrefWidth(80);
-        borderSlider.setTooltip(new Tooltip("Толщина контура (Settings.borderWidth)"));
-        borderSlider.valueProperty().addListener((obs, oldV, newV) -> {
-            settings.setBorderWidth(newV.doubleValue());
-            applyPropertyChangeToSelected();
-        });
-
-        CheckBox cbShadow = new CheckBox("Тень");
-        cbShadow.setSelected(useShadow);
-        cbShadow.setTooltip(new Tooltip("Добавить ShadowDecorator к полигону"));
-        cbShadow.setOnAction(e -> {
-            useShadow = cbShadow.isSelected();
-            applyPropertyChangeToSelected();
-        });
-
-        HBox propBar = new HBox(10,
+        HBox brushBar = new HBox(8,
                 new Label("Цвет:"), fillPicker,
                 new Label("Кисть:"), sizeSlider, sizeLabel,
                 new Separator(),
-                new Label("Декораторы:"), cbFill, cbBorder, borderPicker,
-                new Label("Толщина:"), borderSlider, cbShadow
+                new Label("Контур круга:"), circleLineSlider, circleLineLabel,
+                new Label("Скругление кв.:"), squareArcSlider, squareArcLabel,
+                new Label("Поворот кв.:"), squareRotSlider, squareRotLabel
         );
-        propBar.setAlignment(Pos.CENTER_LEFT);
-        propBar.setPadding(new Insets(4, 10, 8, 10));
+        brushBar.setAlignment(Pos.CENTER_LEFT);
+        brushBar.setPadding(new Insets(4, 10, 4, 10));
+
+        // Строка 4: Прямое наложение декораторов (можно применять многократно)
+        Button btnFill = new Button("Заливка");
+        btnFill.setTooltip(new Tooltip("Обернуть выбранную фигуру в FillDecorator"));
+        btnFill.setOnAction(e -> applyDecorator(
+                s -> new FillDecorator(s, settings.getPrimaryColor()),
+                "Наложена заливка (FillDecorator)."
+        ));
+
+        Button btnBorder = new Button("Контур");
+        btnBorder.setTooltip(new Tooltip("Обернуть выбранную фигуру в BorderDecorator"));
+        btnBorder.setOnAction(e -> applyDecorator(
+                s -> new BorderDecorator(s, settings.getBorderColor(), settings.getBorderWidth()),
+                "Наложен контур (BorderDecorator)."
+        ));
+
+        Button btnFillAndBorder = new Button("Заливка + Контур");
+        btnFillAndBorder.setTooltip(new Tooltip("Обернуть выбранную фигуру в FillDecorator и BorderDecorator"));
+        btnFillAndBorder.setOnAction(e -> applyDecorator(
+                s -> new BorderDecorator(
+                        new FillDecorator(s, settings.getPrimaryColor()),
+                        settings.getBorderColor(),
+                        settings.getBorderWidth()),
+                "Наложены заливка и контур."
+        ));
+
+        ColorPicker borderPicker = new ColorPicker(settings.getBorderColor());
+        borderPicker.setTooltip(new Tooltip("Цвет контура"));
+        borderPicker.setOnAction(e -> settings.setBorderColor(borderPicker.getValue()));
+
+        Slider borderSlider = new Slider(1, 15, settings.getBorderWidth());
+        borderSlider.setPrefWidth(70);
+        borderSlider.setTooltip(new Tooltip("Толщина контура (меняется в обе стороны)"));
+        Label borderLabel = new Label(String.format("%.0f px", settings.getBorderWidth()));
+        borderSlider.setOnMousePressed(e -> saveStateIfShapeSelected());
+        borderSlider.valueProperty().addListener((obs, oldV, newV) -> {
+            double val = newV.doubleValue();
+            settings.setBorderWidth(val);
+            borderLabel.setText(String.format("%.0f px", val));
+            Shape selected = drawing.getSelectedShape();
+            if (selected == null) return;
+            selected.setBorderWidth(val);
+            redrawCanvas();
+        });
+
+        Button btnShadow = new Button("Тень");
+        btnShadow.setTooltip(new Tooltip("Обернуть выбранную фигуру в ShadowDecorator"));
+        btnShadow.setOnAction(e -> applyDecorator(
+                s -> new ShadowDecorator(s, settings.getShadowOffsetX(), settings.getShadowOffsetY(), settings.getShadowColor()),
+                "Наложена тень (ShadowDecorator)."
+        ));
+
+        ColorPicker shadowPicker = new ColorPicker(settings.getShadowColor());
+        shadowPicker.setTooltip(new Tooltip("Цвет тени"));
+        shadowPicker.setOnAction(e -> settings.setShadowColor(shadowPicker.getValue()));
+
+        Slider shadowSlider = new Slider(0, 30, settings.getShadowOffsetX());
+        shadowSlider.setPrefWidth(65);
+        shadowSlider.setTooltip(new Tooltip("Смещение тени (px)"));
+        Label shadowLabel = new Label(String.format("%.0f px", settings.getShadowOffsetX()));
+        shadowSlider.setOnMousePressed(e -> saveStateIfShapeSelected());
+        shadowSlider.valueProperty().addListener((obs, oldV, newV) -> {
+            double val = newV.doubleValue();
+            settings.setShadowOffsetX(val);
+            settings.setShadowOffsetY(val);
+            shadowLabel.setText(String.format("%.0f px", val));
+            Shape selected = drawing.getSelectedShape();
+            if (selected == null) return;
+            selected.setShadowOffset(val, val);
+            redrawCanvas();
+        });
+
+        Button btnOpacity = new Button("Прозрачность");
+        btnOpacity.setTooltip(new Tooltip("Обернуть выбранную фигуру в TransparencyDecorator"));
+        btnOpacity.setOnAction(e -> applyDecorator(
+                s -> new TransparencyDecorator(s, settings.getOpacity()),
+                "Наложена прозрачность (TransparencyDecorator)."
+        ));
+
+        Slider opacitySlider = new Slider(0.1, 1.0, settings.getOpacity());
+        opacitySlider.setPrefWidth(65);
+        opacitySlider.setTooltip(new Tooltip("Коэффициент непрозрачности (меняется в обе стороны)"));
+        Label opacityLabel = new Label(String.format("%.0f%%", settings.getOpacity() * 100));
+        opacitySlider.setOnMousePressed(e -> saveStateIfShapeSelected());
+        opacitySlider.valueProperty().addListener((obs, oldV, newV) -> {
+            double val = newV.doubleValue();
+            settings.setOpacity(val);
+            opacityLabel.setText(String.format("%.0f%%", val * 100));
+            Shape selected = drawing.getSelectedShape();
+            if (selected == null) return;
+            selected.setOpacity(val);
+            redrawCanvas();
+        });
+
+        HBox decoratorBar = new HBox(8,
+                new Label("Декораторы:"), btnFill, btnBorder, btnFillAndBorder,
+                borderPicker, borderSlider, borderLabel,
+                new Separator(), btnShadow, shadowPicker, shadowSlider, shadowLabel,
+                new Separator(), btnOpacity, opacitySlider, opacityLabel
+        );
+        decoratorBar.setAlignment(Pos.CENTER_LEFT);
+        decoratorBar.setPadding(new Insets(4, 10, 6, 10));
 
         statusLabel = new Label("Готов к работе.");
         statusLabel.setPadding(new Insets(5, 10, 5, 10));
@@ -221,9 +302,10 @@ public class GraphEditorApp extends Application {
         setupCanvasMouseHandlers();
 
         VBox topPanel = new VBox(
-                fileAndHistoryBar, new Separator(),
+                fileBar, new Separator(),
                 toolBar, new Separator(),
-                propBar, new Separator()
+                brushBar, new Separator(),
+                decoratorBar, new Separator()
         );
 
         BorderPane root = new BorderPane();
@@ -231,7 +313,7 @@ public class GraphEditorApp extends Application {
         root.setCenter(canvas);
         root.setBottom(statusLabel);
 
-        Scene scene = new Scene(root, 1000, 680);
+        Scene scene = new Scene(root, 1080, 720);
         setupKeyboardShortcuts(scene);
 
         updateHistoryButtons();
@@ -241,19 +323,17 @@ public class GraphEditorApp extends Application {
         primaryStage.show();
     }
 
-    private RadioButton createToolRadio(String text, ToggleGroup group, EditorMode mode, String tooltip) {
-        RadioButton rb = new RadioButton(text);
+    private RadioButton createToolRadio(Tool tool, ToggleGroup group) {
+        RadioButton rb = new RadioButton(tool.getName());
         rb.setToggleGroup(group);
-        rb.setTooltip(new Tooltip(tooltip));
+        rb.setTooltip(new Tooltip(tool.getTooltip()));
         rb.setOnAction(e -> {
-            currentMode = mode;
-            draftX.clear();
-            draftY.clear();
-            if (mode != EditorMode.SELECT_OBJECT) {
-                drawing.setSelectedObject(null);
+            if (activeTool != null && activeTool != tool) {
+                activeTool.onDeactivate(this);
             }
+            activeTool = tool;
             redrawCanvas();
-            statusLabel.setText("Активный инструмент: " + text);
+            setStatus("Активный инструмент: " + tool.getName());
         });
         return rb;
     }
@@ -267,201 +347,178 @@ public class GraphEditorApp extends Application {
                 new KeyCodeCombination(KeyCode.Y, KeyCombination.CONTROL_DOWN),
                 this::performRedo
         );
+        scene.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.DELETE) {
+                deleteSelectedObject();
+            }
+        });
     }
 
     private void setupCanvasMouseHandlers() {
         canvas.setOnMousePressed(e -> {
-            if (currentMode == EditorMode.RASTER_POINT ||
-                    currentMode == EditorMode.RASTER_CIRCLE ||
-                    currentMode == EditorMode.RASTER_SQUARE) {
-                addRasterElement(e.getX(), e.getY());
-            } else if (currentMode == EditorMode.VECTOR_POLYGON) {
-                if (e.getButton() == MouseButton.SECONDARY || e.getClickCount() == 2) {
-                    finishDraftPolygon();
-                } else if (e.getButton() == MouseButton.PRIMARY) {
-                    draftX.add(e.getX());
-                    draftY.add(e.getY());
-                    statusLabel.setText("Вершина " + draftX.size() + " добавлена (ПКМ — замкнуть полигон)");
-                    redrawCanvas();
-                }
-            } else if (currentMode == EditorMode.SELECT_OBJECT) {
-                Object selected = drawing.selectObjectAt(e.getX(), e.getY());
-                if (selected != null) {
-                    statusLabel.setText("Объект выбран: " + selected.getClass().getSimpleName());
-                } else {
-                    statusLabel.setText("В точке клика объектов нет.");
-                }
-                redrawCanvas();
-            }
+            boolean isSecondary = e.getButton() == MouseButton.SECONDARY;
+            activeTool.onMousePressed(e.getX(), e.getY(), isSecondary, e.getClickCount(), this);
+            updateHistoryButtons();
         });
 
         canvas.setOnMouseDragged(e -> {
-            if (currentMode == EditorMode.RASTER_POINT ||
-                    currentMode == EditorMode.RASTER_CIRCLE ||
-                    currentMode == EditorMode.RASTER_SQUARE) {
-                addRasterElement(e.getX(), e.getY());
+            if (e.getButton() == MouseButton.PRIMARY) {
+                activeTool.onMouseDragged(e.getX(), e.getY(), this);
+                updateHistoryButtons();
+            }
+        });
+
+        canvas.setOnMouseReleased(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
+                activeTool.onMouseReleased(e.getX(), e.getY(), this);
+                updateHistoryButtons();
             }
         });
     }
 
-    private void addRasterElement(double x, double y) {
-        ToolType tool = switch (currentMode) {
-            case RASTER_POINT -> ToolType.POINT;
-            case RASTER_CIRCLE -> ToolType.CIRCLE;
-            case RASTER_SQUARE -> ToolType.SQUARE;
-            default -> ToolType.POINT;
-        };
-        Pixel p = pixelFactory.createPixel(tool, x, y, primaryColor, brushSize);
-        history.executeCommand(new CreateObjectCommand(drawing, p));
+    private void saveStateIfShapeSelected() {
+        if (drawing.getSelectedShape() == null) return;
+        saveState();
         updateHistoryButtons();
-        redrawCanvas();
     }
 
-    private void finishDraftPolygon() {
-        if (draftX.size() < 3) {
-            statusLabel.setText("Для создания полигона необходимо минимум 3 вершины!");
+    private void applyDecorator(UnaryOperator<Shape> wrapper, String status) {
+        Shape selected = drawing.getSelectedShape();
+        if (selected == null) {
+            setStatus("Сначала выберите векторную фигуру!");
             return;
         }
-        double[] xs = draftX.stream().mapToDouble(Double::doubleValue).toArray();
-        double[] ys = draftY.stream().mapToDouble(Double::doubleValue).toArray();
-
-        Shape poly = buildDecoratedPolygon(new Polygon(xs, ys));
-        history.executeCommand(new CreateObjectCommand(drawing, poly));
-        drawing.setSelectedObject(poly);
-
-        draftX.clear();
-        draftY.clear();
+        saveState();
+        Shape decorated = wrapper.apply(selected);
+        drawing.replaceShape(selected, decorated);
         updateHistoryButtons();
         redrawCanvas();
-        statusLabel.setText("Создан полигон (" + xs.length + " вершин).");
-    }
-
-    private Shape buildDecoratedPolygon(Polygon base) {
-        Shape result = base;
-        if (useFill) {
-            result = new FillDecorator(result, primaryColor);
-        }
-        if (useBorder) {
-            result = new BorderDecorator(result, settings.getBorderColor(), settings.getBorderWidth());
-        }
-        if (useShadow) {
-            result = new ShadowDecorator(result);
-        }
-        return result;
-    }
-
-    private void applyPropertyChangeToSelected() {
-        Object selected = drawing.getSelectedObject();
-        if (selected instanceof Shape oldShape) {
-            Polygon base = ShapeDecorator.extractBasePolygon(oldShape);
-            Shape newShape = buildDecoratedPolygon(base);
-            history.executeCommand(new ChangePropertyCommand(drawing, oldShape, newShape));
-            updateHistoryButtons();
-            redrawCanvas();
-            statusLabel.setText("Оформление векторной фигуры изменено.");
-        } else if (selected instanceof Pixel pixel) {
-            history.executeCommand(new ChangePropertyCommand(pixel, primaryColor));
-            updateHistoryButtons();
-            redrawCanvas();
-            statusLabel.setText("Цвет растрового элемента изменен.");
-        }
+        setStatus(status);
     }
 
     private void moveSelectedObject(double dx, double dy) {
-        Object selected = drawing.getSelectedObject();
+        GraphicElement selected = drawing.getSelectedObject();
         if (selected == null) {
-            statusLabel.setText("Сначала выберите объект инструментом 'Выбор'!");
+            setStatus("Сначала выберите объект инструментом 'Выбор'!");
             return;
         }
-        history.executeCommand(new MoveObjectCommand(selected, dx, dy));
+        saveState();
+        selected.move(dx, dy);
         updateHistoryButtons();
         redrawCanvas();
-        statusLabel.setText("Объект перемещен на (" + dx + ", " + dy + ").");
+        setStatus("Объект перемещен на (" + dx + ", " + dy + ").");
     }
 
     private void deleteSelectedObject() {
-        Object selected = drawing.getSelectedObject();
+        GraphicElement selected = drawing.getSelectedObject();
         if (selected == null) {
-            statusLabel.setText("Сначала выберите объект инструментом 'Выбор'!");
+            setStatus("Сначала выберите объект инструментом 'Выбор'!");
             return;
         }
-        history.executeCommand(new DeleteObjectCommand(drawing, selected));
+        saveState();
+        drawing.removeObject(selected);
         updateHistoryButtons();
         redrawCanvas();
-        statusLabel.setText("Выбранный объект удален.");
+        setStatus("Выбранный объект удален.");
+    }
+
+    private void clearCurrentDrawing() {
+        if (drawing.getTotalObjectCount() == 0) {
+            setStatus("Рабочая область уже пуста.");
+            return;
+        }
+        saveState();
+        drawing.clear();
+        polygonTool.onDeactivate(this);
+        updateHistoryButtons();
+        redrawCanvas();
+        setStatus("Рабочая область очищена (можно вернуть через Undo).");
     }
 
     private void performUndo() {
-        if (history.undo()) {
-            updateHistoryButtons();
-            redrawCanvas();
-            statusLabel.setText("Действие отменено (Undo).");
-        }
+        Drawing restored = history.undo(drawing);
+        if (restored == null) return;
+        drawing = restored;
+        updateHistoryButtons();
+        redrawCanvas();
+        setStatus("Действие отменено (Undo).");
     }
 
     private void performRedo() {
-        if (history.redo()) {
-            updateHistoryButtons();
-            redrawCanvas();
-            statusLabel.setText("Действие повторено (Redo).");
-        }
+        Drawing restored = history.redo(drawing);
+        if (restored == null) return;
+        drawing = restored;
+        updateHistoryButtons();
+        redrawCanvas();
+        setStatus("Действие повторено (Redo).");
     }
 
     private void createNewDrawing() {
         drawing = new Drawing();
         history.clear();
-        draftX.clear();
-        draftY.clear();
+        polygonTool.onDeactivate(this);
         updateHistoryButtons();
         redrawCanvas();
-        statusLabel.setText("Создан новый пустой рисунок.");
+        setStatus("Создан новый пустой рисунок.");
     }
 
     private void saveDrawingDialog(Stage stage) {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Сохранить рисунок с мета-кодом");
-
-        for (Format fmt : Format.values()) {
-            chooser.getExtensionFilters().add(
-                    new FileChooser.ExtensionFilter(fmt.getDescription(), "*" + fmt.getExtension())
-            );
-        }
-        chooser.setSelectedExtensionFilter(chooser.getExtensionFilters().get(0));
+        chooser.setTitle("Сохранить рисунок");
+        chooser.setInitialFileName("drawing.ser");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Сериализованный рисунок (*.ser)", "*.ser")
+        );
 
         File file = chooser.showSaveDialog(stage);
-        if (file != null) {
-            try {
-                storage.save(drawing, file);
-                statusLabel.setText("Рисунок и мета-код сохранены: " + file.getName());
-            } catch (IOException ex) {
-                showErrorAlert("Ошибка сохранения", "Не удалось сохранить файл:\n" + ex.getMessage());
-            }
+        if (file == null) return;
+        try {
+            storage.save(drawing, file);
+            setStatus("Рисунок сохранен: " + file.getName());
+        } catch (IOException ex) {
+            showErrorAlert("Ошибка сохранения", "Не удалось сохранить файл:\n" + ex.getMessage());
         }
     }
 
     private void openDrawingDialog(Stage stage) {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Открыть рисунок по мета-коду");
+        chooser.setTitle("Открыть рисунок");
         chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter(
-                        "Все поддерживаемые форматы (*.txt, *.json, *.svg, *.png, *.jpg, *.jar)",
-                        "*.txt", "*.json", "*.svg", "*.png", "*.jpg", "*.jpeg", "*.jar", "*.*")
+                new FileChooser.ExtensionFilter("Сериализованный рисунок (*.ser)", "*.ser", "*.*")
         );
 
         File file = chooser.showOpenDialog(stage);
-        if (file != null) {
-            try {
-                drawing = storage.load(file);
-                history.clear();
-                updateHistoryButtons();
-                redrawCanvas();
-                statusLabel.setText("Рисунок восстановлен из мета-кода: " + file.getName()
-                        + " (объектов: " + drawing.getTotalObjectCount() + ")");
-            } catch (IOException ex) {
-                showErrorAlert("Ошибка открытия файла",
-                        "Невозможно прочитать мета-код из файла (возможно, он поврежден).\nДетали: " + ex.getMessage());
-                statusLabel.setText("Ошибка чтения файла. Программа продолжает работу.");
-            }
+        if (file == null) return;
+        try {
+            drawing = storage.load(file);
+            history.clear();
+            polygonTool.onDeactivate(this);
+            updateHistoryButtons();
+            redrawCanvas();
+            setStatus("Рисунок загружен: " + file.getName()
+                    + " (объектов: " + drawing.getTotalObjectCount() + ")");
+        } catch (IOException ex) {
+            showErrorAlert("Ошибка открытия файла",
+                    "Невозможно прочитать файл (возможно, он поврежден).\nДетали: " + ex.getMessage());
+            setStatus("Ошибка чтения файла. Программа продолжает работу.");
+        }
+    }
+
+    private void exportPngDialog(Stage stage) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Экспорт в PNG");
+        chooser.setInitialFileName("image.png");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("Изображение PNG (*.png)", "*.png")
+        );
+
+        File file = chooser.showSaveDialog(stage);
+        if (file == null) return;
+        try {
+            storage.exportPng(canvas, file);
+            setStatus("Изображение экспортировано: " + file.getName());
+        } catch (IOException ex) {
+            showErrorAlert("Ошибка экспорта PNG", ex.getMessage());
         }
     }
 
@@ -484,34 +541,35 @@ public class GraphEditorApp extends Application {
 
         drawing.draw(gc);
 
-        // Визуальное выделение выбранного объекта
-        Object selected = drawing.getSelectedObject();
-        if (selected instanceof Shape s) {
-            double[] xs = s.getXPoints();
-            double[] ys = s.getYPoints();
-            gc.setFill(Color.DODGERBLUE);
-            for (int i = 0; i < s.getVertexCount(); i++) {
-                gc.fillRect(xs[i] - 4, ys[i] - 4, 8, 8);
-            }
-        } else if (selected instanceof Pixel p) {
-            gc.setStroke(Color.DODGERBLUE);
-            gc.setLineWidth(2.0);
-            gc.strokeRect(p.getX() - 10, p.getY() - 10, 20, 20);
+        GraphicElement selected = drawing.getSelectedObject();
+        if (selected != null) {
+            selected.drawSelection(gc);
         }
 
-        // Отрисовка черновых вершин полигона
-        if (!draftX.isEmpty()) {
-            gc.setFill(Color.DARKORANGE);
-            gc.setStroke(Color.DARKORANGE);
-            gc.setLineWidth(1.5);
-            for (int i = 0; i < draftX.size(); i++) {
-                double px = draftX.get(i);
-                double py = draftY.get(i);
-                gc.fillOval(px - 4, py - 4, 8, 8);
-                if (i > 0) {
-                    gc.strokeLine(draftX.get(i - 1), draftY.get(i - 1), px, py);
-                }
-            }
+        if (activeTool != null) {
+            activeTool.drawOverlay(gc);
+        }
+    }
+
+    @Override
+    public Drawing getDrawing() { return drawing; }
+
+    @Override
+    public Settings getSettings() { return settings; }
+
+    @Override
+    public PixelFactory getPixelFactory() { return pixelFactory; }
+
+    @Override
+    public void saveState() { history.saveState(drawing); }
+
+    @Override
+    public void requestRedraw() { redrawCanvas(); }
+
+    @Override
+    public void setStatus(String message) {
+        if (statusLabel != null) {
+            statusLabel.setText(message);
         }
     }
 }

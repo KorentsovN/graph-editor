@@ -1,0 +1,107 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+package "model" {
+    interface GraphicElement {
+        + draw(gc: GraphicsContext): void
+        + drawSelection(gc: GraphicsContext): void
+        + contains(x: double, y: double): boolean
+        + move(dx: double, dy: double): void
+        + addTo(drawing: Drawing): void
+        + removeFrom(drawing: Drawing): boolean
+    }
+
+    class SerializableColor {
+        - r: double
+        - g: double
+        - b: double
+        - a: double
+        + {static} fromFx(c: Color): SerializableColor
+        + toFx(): Color
+    }
+
+    abstract class Pixel {
+        # x: double
+        # y: double
+        # color: SerializableColor
+        + {abstract} draw(gc: GraphicsContext): void
+        + move(dx: double, dy: double): void
+        + contains(px: double, py: double): boolean
+        + addTo(drawing: Drawing): void
+        + removeFrom(drawing: Drawing): boolean
+    }
+
+    class Point {
+        - size: double
+        + draw(gc: GraphicsContext): void
+        + drawSelection(gc: GraphicsContext): void
+        + contains(px: double, py: double): boolean
+    }
+
+    class Circle {
+        - radius: double
+        - lineWidth: double
+        + draw(gc: GraphicsContext): void
+        + drawSelection(gc: GraphicsContext): void
+        + contains(px: double, py: double): boolean
+    }
+
+    class Square {
+        - size: double
+        - arcSize: double
+        - rotationAngle: double
+        + draw(gc: GraphicsContext): void
+        + drawSelection(gc: GraphicsContext): void
+        + contains(px: double, py: double): boolean
+    }
+
+    GraphicElement <|.. Pixel
+    Pixel o--> SerializableColor
+    Pixel <|-- Point
+    Pixel <|-- Circle
+    Pixel <|-- Square
+}
+
+package "factory" {
+    enum ToolType {
+        POINT
+        CIRCLE
+        SQUARE
+    }
+
+    class PixelFactory {
+        + createPixel(tool: ToolType, x: double, y: double, color: Color, size: double): Pixel
+        + createPixel(tool: ToolType, x: double, y: double, color: Color): Pixel
+        + createPixel(tool: ToolType, x: double, y: double, settings: Settings): Pixel
+    }
+
+    PixelFactory ..> Pixel : creates
+    PixelFactory ..> ToolType
+}
+
+package "tool" {
+    interface Tool {
+        + getName(): String
+        + getTooltip(): String
+        + onMousePressed(x: double, y: double, isSecondaryClick: boolean, clickCount: int, ctx: ToolContext): void
+        + onMouseDragged(x: double, y: double, ctx: ToolContext): void
+        + onMouseReleased(x: double, y: double, ctx: ToolContext): void
+    }
+
+    abstract class RasterTool {
+        # toolType: ToolType
+        + onMousePressed(...): void
+        + onMouseDragged(...): void
+    }
+
+    class PointTool
+    class CircleTool
+    class SquareTool
+
+    Tool <|.. RasterTool
+    RasterTool <|-- PointTool
+    RasterTool <|-- CircleTool
+    RasterTool <|-- SquareTool
+    RasterTool ..> PixelFactory : uses
+}
+@enduml

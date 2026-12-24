@@ -2,72 +2,100 @@
 skinparam classAttributeIconSize 0
 
 package "model" {
+    interface GraphicElement {
+        + draw(gc: GraphicsContext): void
+        + drawSelection(gc: GraphicsContext): void
+        + contains(x: double, y: double): boolean
+        + move(dx: double, dy: double): void
+        + addTo(drawing: Drawing): void
+        + removeFrom(drawing: Drawing): boolean
+    }
+
     class Drawing {
         - pixels: List<Pixel>
         - shapes: List<Shape>
-        - selectedObject: Object
-        + addObject(obj: Object): void
-        + removeObject(obj: Object): boolean
-        + selectObjectAt(x: double, y: double): Object
+        - selectedObject: GraphicElement
+        - selectedShape: Shape
+        + addObject(obj: GraphicElement): void
+        + removeObject(obj: GraphicElement): boolean
+        + replaceShape(oldShape: Shape, newShape: Shape): void
+        + selectObjectAt(x: double, y: double): GraphicElement
+        + clear(): void
         + draw(gc: GraphicsContext): void
     }
 
     class Settings {
         - backgroundColor: Color
+        - primaryColor: Color
         - borderColor: Color
         - borderWidth: double
         - defaultBrushSize: double
+        - circleLineWidth: double
+        - squareArcSize: double
+        - squareRotationAngle: double
+        - shadowOffsetX: double
+        - shadowOffsetY: double
+        - shadowColor: Color
+        - opacity: double
     }
+
+    Drawing o--> GraphicElement
 }
 
-package "storage (Builder Pattern)" {
-    interface ExportBuilder {
-        + startDocument(width: int, height: int): void
-        + buildPoint(x: double, y: double, color: Color, size: double): void
-        + buildCircle(x: double, y: double, color: Color, radius: double): void
-        + buildSquare(x: double, y: double, color: Color, size: double): void
-        + buildPolygon(...): void
-        + endDocument(): void
+package "memento" {
+    class Memento {
+        - serializedDrawing: byte[]
+        + restore(): Drawing
     }
 
-    class SvgExportBuilder {
-        - result: SvgFile
-        + getResult(): SvgFile
+    class MementoHistory {
+        - undoStack: Deque<Memento>
+        - redoStack: Deque<Memento>
+        + saveState(current: Drawing): void
+        + undo(current: Drawing): Drawing
+        + redo(current: Drawing): Drawing
+        + clear(): void
     }
 
-    class JsonExportBuilder {
-        - result: JsonFile
-        + getResult(): JsonFile
-    }
+    MementoHistory o--> Memento
+    Memento ..> Drawing : snapshots
+}
 
-    class SvgFile {
-        - xmlNodes: List<String>
-        + toSvgMarkup(): String
-        + writeToDisk(file: File): void
-    }
+package "tool" {
+    interface ToolContext
+    interface Tool
+    class PolygonTool
+    class SelectTool
+    Tool <|.. PolygonTool
+    Tool <|.. SelectTool
+    Tool ..> ToolContext
+}
 
-    class JsonFile {
-        - jsonObjects: List<String>
-        + toJsonContent(): String
-        + saveAsJson(file: File): void
-    }
-
-    class DrawingExporter {
-        + export(drawing: Drawing, builder: ExportBuilder): void
-    }
-
+package "storage" {
     class DrawingStorage {
-        - exporter: DrawingExporter
-        + save(drawing: Drawing, file: File, format: Format): void
+        + save(drawing: Drawing, file: File): void
         + load(file: File): Drawing
+        + exportPng(canvas: Canvas, file: File): void
     }
 
-    ExportBuilder <|.. SvgExportBuilder
-    ExportBuilder <|.. JsonExportBuilder
-    SvgExportBuilder ..> SvgFile : builds
-    JsonExportBuilder ..> JsonFile : builds
-    DrawingExporter --> ExportBuilder : directs step-by-step
-    DrawingExporter ..> Drawing : traverses layers
-    DrawingStorage --> DrawingExporter
+    DrawingStorage ..> Drawing : serializes (.ser)
+}
+
+package "ui" {
+    class GraphEditorApp {
+        - drawing: Drawing
+        - settings: Settings
+        - history: MementoHistory
+        - applyDecorator(wrapper: UnaryOperator<Shape>, status: String): void
+    }
+
+    GraphEditorApp --> Drawing
+    GraphEditorApp --> Settings
+    GraphEditorApp --> MementoHistory
+    GraphEditorApp --> DrawingStorage
+    GraphEditorApp ..> FillDecorator : wraps
+    GraphEditorApp ..> BorderDecorator : wraps
+    GraphEditorApp ..> ShadowDecorator : wraps
+    GraphEditorApp ..> TransparencyDecorator : wraps
 }
 @enduml

@@ -1,10 +1,11 @@
 package decorator;
 
 import javafx.scene.canvas.GraphicsContext;
-import model.vector.Polygon;
 import model.vector.Shape;
 
 public abstract class ShapeDecorator implements Shape {
+    private static final long serialVersionUID = 1L;
+
     protected final Shape decoratedShape;
 
     public ShapeDecorator(Shape decoratedShape) {
@@ -32,13 +33,14 @@ public abstract class ShapeDecorator implements Shape {
     @Override
     public void move(double dx, double dy) { decoratedShape.move(dx, dy); }
 
-    public Shape getDecoratedShape() { return decoratedShape; }
+    @Override
+    public void setBorderWidth(double borderWidth) { decoratedShape.setBorderWidth(borderWidth); }
 
-    public static Polygon extractBasePolygon(Shape shape) {
-        Shape current = shape;
-        while (current instanceof ShapeDecorator decorator) {
-            current = decorator.getDecoratedShape();
-        }
-        return (Polygon) current;
-    }
+    @Override
+    public void setShadowOffset(double offsetX, double offsetY) { decoratedShape.setShadowOffset(offsetX, offsetY); }
+
+    @Override
+    public void setOpacity(double opacity) { decoratedShape.setOpacity(opacity); }
+
+    public Shape getDecoratedShape() { return decoratedShape; }
 }

@@ -2,9 +2,12 @@ package model.vector;
 
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
+
 import java.util.Arrays;
 
 public class Polygon implements Shape {
+    private static final long serialVersionUID = 1L;
+
     private final double[] xPoints;
     private final double[] yPoints;
     private final int vertexCount;

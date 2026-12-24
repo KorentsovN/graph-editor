@@ -2,18 +2,21 @@ package decorator;
 
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
+import model.SerializableColor;
 import model.vector.Shape;
 
 public class ShadowDecorator extends ShapeDecorator {
-    private final double offsetX;
-    private final double offsetY;
-    private final Color shadowColor;
+    private static final long serialVersionUID = 1L;
+
+    private double offsetX;
+    private double offsetY;
+    private final SerializableColor shadowColor;
 
     public ShadowDecorator(Shape decoratedShape, double offsetX, double offsetY, Color shadowColor) {
         super(decoratedShape);
         this.offsetX = offsetX;
         this.offsetY = offsetY;
-        this.shadowColor = shadowColor;
+        this.shadowColor = SerializableColor.fromFx(shadowColor);
     }
 
     public ShadowDecorator(Shape decoratedShape) {
@@ -31,13 +34,19 @@ public class ShadowDecorator extends ShapeDecorator {
                 shadowXs[i] = xs[i] + offsetX;
                 shadowYs[i] = ys[i] + offsetY;
             }
-            gc.setFill(shadowColor);
+            gc.setFill(shadowColor.toFx());
             gc.fillPolygon(shadowXs, shadowYs, getVertexCount());
         }
         super.draw(gc);
     }
 
+    @Override
+    public void setShadowOffset(double offsetX, double offsetY) {
+        this.offsetX = offsetX;
+        this.offsetY = offsetY;
+    }
+
     public double getOffsetX() { return offsetX; }
     public double getOffsetY() { return offsetY; }
-    public Color getShadowColor() { return shadowColor; }
+    public Color getShadowColor() { return shadowColor.toFx(); }
 }

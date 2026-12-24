@@ -4,10 +4,12 @@ skinparam classAttributeIconSize 0
 package "model.vector" {
     interface Shape {
         + draw(gc: GraphicsContext): void
+        + drawSelection(gc: GraphicsContext): void
         + getXPoints(): double[]
         + getYPoints(): double[]
         + getVertexCount(): int
         + contains(x: double, y: double): boolean
+        + move(dx: double, dy: double): void
     }
 
     class Polygon {
@@ -16,6 +18,7 @@ package "model.vector" {
         - vertexCount: int
         + draw(gc: GraphicsContext): void
         + contains(x: double, y: double): boolean
+        + move(dx: double, dy: double): void
     }
 
     Shape <|.. Polygon
@@ -25,15 +28,17 @@ package "decorator" {
     abstract class ShapeDecorator {
         # decoratedShape: Shape
         + draw(gc: GraphicsContext): void
+        + move(dx: double, dy: double): void
+        + getDecoratedShape(): Shape
     }
 
     class FillDecorator {
-        - fillColor: Color
+        - fillColor: SerializableColor
         + draw(gc: GraphicsContext): void
     }
 
     class BorderDecorator {
-        - borderColor: Color
+        - borderColor: SerializableColor
         - borderWidth: double
         + draw(gc: GraphicsContext): void
     }
@@ -41,7 +46,7 @@ package "decorator" {
     class ShadowDecorator {
         - offsetX: double
         - offsetY: double
-        - shadowColor: Color
+        - shadowColor: SerializableColor
         + draw(gc: GraphicsContext): void
     }
 
